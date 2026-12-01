@@ -56,6 +56,10 @@ class EversoloDevice(PollingDevice):
         self._spectrum_modes: list[dict] = []
         self._vu_mode_index: int = 0
         self._spectrum_mode_index: int = 0
+        self._display_brightness: int | None = None
+        self._knob_brightness: int | None = None
+        self._poll_count: int = 0
+        self._connect_lock = asyncio.Lock()
 
     @property
     def identifier(self) -> str:
@@ -110,8 +114,24 @@ class EversoloDevice(PollingDevice):
         return self._spectrum_mode_index
 
     @property
+    def display_brightness(self) -> int | None:
+        return self._display_brightness
+
+    @property
+    def knob_brightness(self) -> int | None:
+        return self._knob_brightness
+
+    @property
     def device_reachable(self) -> bool:
         return self._state_data.get("device_reachable", False)
+
+    async def connect(self) -> bool:
+        async with self._connect_lock:
+            return await super().connect()
+
+    async def disconnect(self) -> None:
+        async with self._connect_lock:
+            await super().disconnect()
 
     async def _create_session(self) -> None:
         if not self._session:
@@ -213,6 +233,11 @@ class EversoloDevice(PollingDevice):
                     _LOG.info("[%s] Track changed: '%s' -> '%s'",
                               self.log_id, self._previous_media_title, current_title)
             self._previous_media_title = current_title
+
+            if self._poll_count % 12 == 0:
+                self._display_brightness = await self.get_display_brightness()
+                self._knob_brightness = await self.get_knob_brightness()
+            self._poll_count += 1
 
             # Schedule quick poll near end of track
             if is_playing:
@@ -571,6 +596,8 @@ class EversoloDevice(PollingDevice):
                 f"/SystemSettings/displaySettings/setScreenBrightness?index={brightness}",
                 parse_json=False,
             )
+            self._display_brightness = brightness
+            self.push_update()
             return True
         except Exception as err:
             _LOG.error("[%s] Set display brightness failed: %s", self.log_id, err)
@@ -594,6 +621,8 @@ class EversoloDevice(PollingDevice):
                 f"/SystemSettings/displaySettings/setKnobBrightness?index={brightness}",
                 parse_json=False,
             )
+            self._knob_brightness = brightness
+            self.push_update()
             return True
         except Exception as err:
             _LOG.error("[%s] Set knob brightness failed: %s", self.log_id, err)

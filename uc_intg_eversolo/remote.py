@@ -5,6 +5,7 @@ Eversolo remote entities with model-specific UI pages.
 :license: MPL-2.0, see LICENSE for more details.
 """
 
+import asyncio
 import logging
 from typing import Any
 
@@ -23,6 +24,7 @@ SIMPLE_COMMANDS = [
     "SCREEN_VU", "SCREEN_SPECTRUM",
     "PLAY_PAUSE", "NEXT", "PREVIOUS", "POWER_TOGGLE",
     "VOLUME_UP", "VOLUME_DOWN", "MUTE_TOGGLE",
+    "POWER_ON", "POWER_OFF",
 ]
 
 
@@ -115,6 +117,19 @@ class _EversoloRemoteBase(RemoteEntity):
     async def _handle_command(
         self, entity: Any, cmd_id: str, params: dict[str, Any] | None
     ) -> StatusCodes:
+        if cmd_id == "send_cmd_sequence":
+            sequence = (params or {}).get("sequence", [])
+            if isinstance(sequence, str):
+                sequence = sequence.split(",")
+            delay = int((params or {}).get("delay", 0) or 0) / 1000
+            for index, command in enumerate(sequence):
+                status = await self._handle_command(entity, str(command).strip(), None)
+                if status != StatusCodes.OK:
+                    return status
+                if delay and index < len(sequence) - 1:
+                    await asyncio.sleep(delay)
+            return StatusCodes.OK
+
         if cmd_id == "send_cmd" and params and "command" in params:
             cmd_id = params["command"]
 
@@ -134,6 +149,10 @@ class _EversoloRemoteBase(RemoteEntity):
                 poll_after = True
             elif cmd_id == "POWER_TOGGLE":
                 success = await self._device.power_off()
+            elif cmd_id == "POWER_OFF":
+                success = await self._device.power_off()
+            elif cmd_id == "POWER_ON":
+                success = await self._device.power_on()
 
             # Volume
             elif cmd_id == "VOLUME_UP":

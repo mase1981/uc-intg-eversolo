@@ -73,6 +73,10 @@ Real-time monitoring of device state:
 - **Source Sensor** - Currently selected input source
 - **Volume Sensor** - Current volume level percentage
 
+### 🔢 **Number Entities**
+
+Display brightness and knob brightness (DMP-A6 / A8) sliders. Requires Remote firmware 2.14.0 or newer.
+
 ### **Protocol Requirements**
 
 - **Protocol**: Eversolo HTTP API
